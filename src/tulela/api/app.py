@@ -16,8 +16,14 @@ from tulela.core.tool_executor import (
     ToolExecutor,
     ToolNotFoundError,
 )
-from tulela.core.tool_registry import build_default_registry
 from tulela.core.sessions import SessionStore
+from tulela.core.tool_executor import (
+    ApprovalRequiredError,
+    ToolDisabledError,
+    ToolExecutor,
+    ToolNotFoundError,
+)
+from tulela.core.tool_registry import build_default_registry
 from tulela.core.users import UserStore
 from tulela.schemas import (
     AssistantMessageRequest,
@@ -27,7 +33,6 @@ from tulela.schemas import (
     HealthResponse,
     LoginRequest,
     LoginResponse,
-    UserResponse,
     MemoryCreateRequest,
     MemoryResponse,
     ToolApprovalDecisionResponse,
@@ -36,6 +41,7 @@ from tulela.schemas import (
     ToolCapabilityResponse,
     ToolExecutionRequest,
     ToolExecutionResponse,
+    UserResponse,
 )
 
 
@@ -63,7 +69,6 @@ def create_app(
     app.state.tool_executor = ToolExecutor(
         app.state.tool_registry, app.state.memory_store, app.state.audit_store
     )
-
 
     @app.post(
         f"{settings.api_prefix}/auth/login",
