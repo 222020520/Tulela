@@ -1,9 +1,11 @@
 """API request and response contracts."""
 from pydantic import BaseModel, Field
 
+
 class AssistantMessageRequest(BaseModel):
     message: str = Field(min_length=1, max_length=20_000)
     conversation_id: str | None = Field(default=None, max_length=128)
+
 
 class AssistantMessageResponse(BaseModel):
     conversation_id: str
@@ -11,7 +13,27 @@ class AssistantMessageResponse(BaseModel):
     response: str
     provider: str
 
+
 class HealthResponse(BaseModel):
     status: str
     application: str
     version: str
+
+
+class CapabilityResponse(BaseModel):
+    local_memory: bool
+    model_provider_configured: bool
+    external_ai_required: bool = False
+    tool_execution_enabled: bool = False
+
+
+class MemoryCreateRequest(BaseModel):
+    content: str = Field(min_length=1, max_length=20_000)
+    tags: list[str] = Field(default_factory=list, max_length=20)
+
+
+class MemoryResponse(BaseModel):
+    id: str
+    content: str
+    tags: list[str]
+    created_at: str
