@@ -1,4 +1,6 @@
 """API request and response contracts."""
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 
@@ -33,6 +35,18 @@ class ToolCapabilityResponse(BaseModel):
     risk_level: str
     requires_approval: bool
     enabled: bool
+
+
+class ToolExecutionRequest(BaseModel):
+    tool_name: str = Field(min_length=1, max_length=128)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    approved: bool = False
+
+
+class ToolExecutionResponse(BaseModel):
+    tool_name: str
+    executed: bool = True
+    result: dict[str, Any]
 
 
 class MemoryCreateRequest(BaseModel):
