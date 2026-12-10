@@ -27,6 +27,14 @@ class CapabilityResponse(BaseModel):
     tool_execution_enabled: bool = False
 
 
+class ToolCapabilityResponse(BaseModel):
+    name: str
+    description: str
+    risk_level: str
+    requires_approval: bool
+    enabled: bool
+
+
 class MemoryCreateRequest(BaseModel):
     content: str = Field(min_length=1, max_length=20_000)
     tags: list[str] = Field(default_factory=list, max_length=20)
