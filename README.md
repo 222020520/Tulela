@@ -245,3 +245,22 @@ Then start TULELA with `python -m tulela.main`. The API is served over HTTPS. If
 **LAN safety boundary:** until device-scoped authorization is implemented for every application route, remote clients are restricted to health, pairing claim/redeem, and their own device credential validation. The Windows loopback interface retains the full local API. Android does not yet receive access to memory, tools, or synchronization endpoints. Do not configure router port forwarding or expose TULELA to the public internet.
 
 The self-signed certificate expires after 397 days. If it is replaced, Android must verify and approve the new fingerprint before reconnecting. A changed fingerprint must never be silently trusted.
+
+
+## Fixing Ruff errors on Windows
+
+From the repository root in PowerShell, install the development tools once:
+
+    python -m pip install -e ".[dev]"
+
+Whenever Ruff reports errors, run the single repair command:
+
+    .\scripts\fix.ps1
+
+It automatically fixes supported lint issues (including import order), formats the Python files, runs the remaining lint checks, and executes the test suite. Any remaining non-automatic issue is reported rather than silently ignored.
+
+To run checks without changing files:
+
+    .\scripts\check.ps1
+
+GitHub Actions runs the same Ruff lint and formatting checks in verification mode. The CI pipeline does not rewrite files automatically; the repair script is the local fix step.
