@@ -37,13 +37,13 @@ class ToolExecutor:
         name: str,
         arguments: dict[str, Any] | None = None,
         *,
-        approved: bool = False,
+        approval_granted: bool = False,
         actor: str = "local-api",
     ) -> dict[str, Any]:
         args = arguments if arguments is not None else {}
         argument_names = list(args) if isinstance(args, dict) else []
         try:
-            result = self._dispatch(name, args, approved=approved)
+            result = self._dispatch(name, args, approval_granted=approval_granted)
         except (ToolNotFoundError, ToolDisabledError, ApprovalRequiredError, ValueError, TypeError) as exc:
             status = "denied" if isinstance(
                 exc, (ToolDisabledError, ApprovalRequiredError, ToolNotFoundError)
@@ -75,14 +75,14 @@ class ToolExecutor:
         return result
 
     def _dispatch(
-        self, name: str, args: Any, *, approved: bool
+        self, name: str, args: Any, *, approval_granted: bool
     ) -> dict[str, Any]:
         definition = self.registry.get(name)
         if definition is None:
             raise ToolNotFoundError(f"Unknown tool: {name}")
         if not definition.enabled:
             raise ToolDisabledError(f"Tool is disabled: {name}")
-        if definition.requires_approval and not approved:
+        if definition.requires_approval and not approval_granted:
             raise ApprovalRequiredError(f"Explicit approval is required to run: {name}")
         if not isinstance(args, dict):
             raise TypeError("Tool arguments must be an object.")
