@@ -166,7 +166,7 @@ Set a long, random local secret in `.env`:
 TULELA_APPROVAL_KEY=replace-with-a-long-random-secret
 ```
 
-Approval requests are stored in `.tulela/approvals.sqlite3`, expire after 10 minutes, and can be consumed only once. The approval credential is sent in the `X-TULELA-APPROVAL-KEY` header to the approve or reject endpoint. Keep the API bound to `127.0.0.1`; this is a local development approval gate, not a complete multi-user identity or production authorization system. Do not expose the API to a network until authentication, transport security, and request-review UI are implemented.
+Approval requests are stored in `.tulela/approvals.sqlite3`, expire after 10 minutes, and can be consumed only once. Expired requests are permanently marked expired and cannot be executed; the approval lifecycle is covered by automated tests. The approval credential is sent in the `X-TULELA-APPROVAL-KEY` header to the approve or reject endpoint. Keep the API bound to `127.0.0.1`; this is a local development approval gate, not a complete multi-user identity or production authorization system. Do not expose the API to a network until authentication, transport security, and request-review UI are implemented.
 
 API flow:
 
