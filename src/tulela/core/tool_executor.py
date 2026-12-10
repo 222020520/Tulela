@@ -2,6 +2,7 @@
 
 from typing import Any
 
+from tulela.core.audit import AuditStore
 from tulela.core.memory import MemoryStore
 from tulela.core.tool_registry import ToolRegistry
 
@@ -19,11 +20,17 @@ class ApprovalRequiredError(PermissionError):
 
 
 class ToolExecutor:
-    """Dispatch only known built-ins; never evaluates code or invokes a shell."""
+    """Dispatch known built-ins and persist an audit event for every attempt."""
 
-    def __init__(self, registry: ToolRegistry, memory_store: MemoryStore) -> None:
+    def __init__(
+        self,
+        registry: ToolRegistry,
+        memory_store: MemoryStore,
+        audit_store: AuditStore | None = None,
+    ) -> None:
         self.registry = registry
         self.memory_store = memory_store
+        self.audit_store = audit_store or AuditStore()
 
     def execute(
         self,
@@ -31,6 +38,44 @@ class ToolExecutor:
         arguments: dict[str, Any] | None = None,
         *,
         approved: bool = False,
+        actor: str = "local-api",
+    ) -> dict[str, Any]:
+        args = arguments if arguments is not None else {}
+        argument_names = list(args) if isinstance(args, dict) else []
+        try:
+            result = self._dispatch(name, args, approved=approved)
+        except (ToolNotFoundError, ToolDisabledError, ApprovalRequiredError, ValueError, TypeError) as exc:
+            status = "denied" if isinstance(
+                exc, (ToolDisabledError, ApprovalRequiredError, ToolNotFoundError)
+            ) else "invalid"
+            self.audit_store.record(
+                actor=actor,
+                tool_name=name,
+                status=status,
+                argument_names=argument_names,
+                detail=str(exc),
+            )
+            raise
+        except Exception as exc:
+            self.audit_store.record(
+                actor=actor,
+                tool_name=name,
+                status="error",
+                argument_names=argument_names,
+                detail=f"{type(exc).__name__}: tool execution failed",
+            )
+            raise
+        self.audit_store.record(
+            actor=actor,
+            tool_name=name,
+            status="success",
+            argument_names=argument_names,
+            detail="Tool completed successfully.",
+        )
+        return result
+
+    def _dispatch(
+        self, name: str, args: Any, *, approved: bool
     ) -> dict[str, Any]:
         definition = self.registry.get(name)
         if definition is None:
@@ -39,8 +84,6 @@ class ToolExecutor:
             raise ToolDisabledError(f"Tool is disabled: {name}")
         if definition.requires_approval and not approved:
             raise ApprovalRequiredError(f"Explicit approval is required to run: {name}")
-
-        args = arguments or {}
         if not isinstance(args, dict):
             raise TypeError("Tool arguments must be an object.")
 
