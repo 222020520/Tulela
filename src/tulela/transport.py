@@ -13,6 +13,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
+from tulela.config import Settings
+
 
 def is_loopback_address(host: str) -> bool:
     """Return whether a bind or client address is loopback-only."""
@@ -27,25 +29,26 @@ def is_loopback_address(host: str) -> bool:
 
 def remote_request_is_allowed(method: str, path: str, api_prefix: str) -> bool:
     """Restrict LAN clients to the pairing and device-self-check surface."""
-    if method == "GET" and path == "/health":
-        return True
-    if method == "GET" and path == f"{api_prefix}/devices/me":
-        return True
-    if method == "POST" and path == f"{api_prefix}/devices/pairing-requests":
-        return True
-    if method == "POST" and re.fullmatch(
-        rf"{re.escape(api_prefix)}/devices/pairing-requests/[0-9a-fA-F-]+/redeem",
-        path,
-    ):
-        return True
-    return False
+    return (
+        (method == "GET" and path == "/health")
+        or (method == "GET" and path == f"{api_prefix}/devices/me")
+        or (method == "POST" and path == f"{api_prefix}/devices/pairing-requests")
+        or (
+            method == "POST"
+            and re.fullmatch(
+                rf"{re.escape(api_prefix)}/devices/pairing-requests/[0-9a-fA-F-]+/redeem",
+                path,
+            )
+            is not None
+        )
+    )
 
 
-def tls_server_options(settings: object) -> dict[str, str]:
+def tls_server_options(settings: Settings) -> dict[str, str]:
     """Validate bind safety and return Uvicorn TLS options."""
-    host = str(getattr(settings, "host"))
-    certfile = str(getattr(settings, "tls_certfile", "") or "").strip()
-    keyfile = str(getattr(settings, "tls_keyfile", "") or "").strip()
+    host = settings.host
+    certfile = settings.tls_certfile.strip()
+    keyfile = settings.tls_keyfile.strip()
 
     if bool(certfile) != bool(keyfile):
         raise RuntimeError("TULELA_TLS_CERTFILE and TULELA_TLS_KEYFILE must be set together.")

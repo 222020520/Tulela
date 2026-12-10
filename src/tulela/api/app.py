@@ -78,12 +78,15 @@ def create_app(
     async def restrict_remote_clients(request: Request, call_next):
         """Keep unauthenticated host APIs inaccessible from LAN devices."""
         client_host = request.client.host if request.client else ""
-        if not is_loopback_address(settings.host) and not is_loopback_address(client_host):
-            if not remote_request_is_allowed(request.method, request.url.path, settings.api_prefix):
-                return JSONResponse(
-                    status_code=403,
-                    content={"detail": "This endpoint is not enabled for remote devices."},
-                )
+        if (
+            not is_loopback_address(settings.host)
+            and not is_loopback_address(client_host)
+            and not remote_request_is_allowed(request.method, request.url.path, settings.api_prefix)
+        ):
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "This endpoint is not enabled for remote devices."},
+            )
         return await call_next(request)
 
     app.state.tool_executor = ToolExecutor(
