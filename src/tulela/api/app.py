@@ -324,7 +324,7 @@ def create_app(
             raise HTTPException(status_code=401, detail="Invalid approval credential.")
 
     @app.post(
-        f"{settings.api_prefix}/tools/requests/{request_id}/approve",
+        f"{settings.api_prefix}/tools/requests/{{request_id}}/approve",
         response_model=ToolApprovalDecisionResponse,
         tags=["tools"],
     )
@@ -342,7 +342,7 @@ def create_app(
         return ToolApprovalDecisionResponse(**result)
 
     @app.post(
-        f"{settings.api_prefix}/tools/requests/{request_id}/reject",
+        f"{settings.api_prefix}/tools/requests/{{request_id}}/reject",
         response_model=ToolApprovalDecisionResponse,
         tags=["tools"],
     )
