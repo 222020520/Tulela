@@ -42,7 +42,7 @@ class ToolExecutor:
 
         args = arguments or {}
         if not isinstance(args, dict):
-            raise ValueError("Tool arguments must be an object.")
+            raise TypeError("Tool arguments must be an object.")
 
         if name == "memory.search":
             self._check_keys(args, {"query", "limit"})
