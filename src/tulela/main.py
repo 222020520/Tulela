@@ -1,6 +1,8 @@
 """Local development entry point."""
 import uvicorn
+
 from tulela.config import get_settings
+
 
 def run() -> None:
     settings = get_settings()
@@ -11,6 +13,7 @@ def run() -> None:
         reload=settings.environment == "development",
         log_level=settings.log_level.lower(),
     )
+
 
 if __name__ == "__main__":
     run()
