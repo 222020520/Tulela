@@ -5,7 +5,6 @@ from tulela.core.orchestrator import AssistantOrchestrator
 from tulela.core.tool_registry import ToolDefinition, ToolRegistry
 
 
-
 class FakeProvider:
     name = "test-provider"
 
