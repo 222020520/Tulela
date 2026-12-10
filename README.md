@@ -154,3 +154,22 @@ The ultimate objective is to create a sophisticated personal AI operating system
 *Project: TULELA*  
 *Category: Artificial Intelligence / Autonomous Agents / Personal AI Infrastructure*  
 *Inspiration: JARVIS (Iron Man)*
+
+
+## Sensitive tool approvals
+
+TULELA does not accept a caller-supplied `approved: true` flag. A tool marked as requiring approval must be submitted as an approval request, reviewed, approved with the separately configured `TULELA_APPROVAL_KEY`, and then executed using its one-time request ID.
+
+Set a long, random local secret in `.env`:
+
+```dotenv
+TULELA_APPROVAL_KEY=replace-with-a-long-random-secret
+```
+
+Approval requests are stored in `.tulela/approvals.sqlite3`, expire after 10 minutes, and can be consumed only once. The approval credential is sent in the `X-TULELA-APPROVAL-KEY` header to the approve or reject endpoint. Keep the API bound to `127.0.0.1`; this is a local development approval gate, not a complete multi-user identity or production authorization system. Do not expose the API to a network until authentication, transport security, and request-review UI are implemented.
+
+API flow:
+
+1. `POST /api/v1/tools/requests` with `tool_name` and `arguments`.
+2. `POST /api/v1/tools/requests/{request_id}/approve` with the approval header, or use `/reject`.
+3. `POST /api/v1/tools/execute` with `tool_name` and `approval_request_id`.
