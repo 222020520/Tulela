@@ -21,7 +21,6 @@ from tulela.core.tool_executor import (
 )
 from tulela.core.tool_registry import build_default_registry
 from tulela.core.users import UserStore
-from tulela.transport import is_loopback_address, remote_request_is_allowed
 from tulela.schemas import (
     AssistantMessageRequest,
     AssistantMessageResponse,
@@ -48,6 +47,7 @@ from tulela.schemas import (
     ToolExecutionResponse,
     UserResponse,
 )
+from tulela.transport import is_loopback_address, remote_request_is_allowed
 
 
 def create_app(
