@@ -17,7 +17,8 @@ TULELA follows Option C: the Windows computer hosts the full local-first core, w
 - **Windows host:** authoritative TULELA Core, local model adapters, host tools, permissions, approvals, audit trail, primary memory and device-pairing authority.
 - **Android client:** offline-capable notes, tasks, saved items and settings; connects to the Windows host for explicitly authorized capabilities when it is available.
 - **Shared contracts:** versioned API and synchronization schemas. The clients do not duplicate core business logic.
-- **Pairing:** explicit same-network pairing with a short-lived single-use code, user confirmation, revocable device credentials and encrypted authenticated transport.
+- **Pairing:** explicit same-network pairing with a short-lived single-use code, user confirmation, revocable device credentials and HTTPS using a pinned host-certificate fingerprint.
+- **LAN exposure:** loopback-only by default; remote binding requires both TLS files. Until all routes have device-scoped authorization, remote clients are allowlisted to pairing and device-self-validation endpoints only.
 - **Security:** loopback-only host API by default. No public port forwarding. Sensitive Windows actions remain authorized and audited by the host.
 - **Synchronization:** stable record IDs, timestamps and deletion markers; no silent conflict overwrites; visible connection and sync status. Credentials and approval secrets are never synchronized as user data.
 
@@ -57,10 +58,11 @@ Future client and packaging areas will be introduced as their implementations ar
 5. Agent registry, task plans, tool permissions, and approval gates.
 6. Sandboxed computer interaction.
 7. External integrations and device adapters.
-8. Device pairing, authorization and conflict-safe synchronization.
-9. Lightweight Windows desktop client, launcher/service and installer.
-10. Android offline client, paired connection and distribution build.
-11. Security hardening, observability, backup/restore and release automation.
+8. Device pairing, TLS transport, remote route restrictions and device-scoped authorization.
+9. Conflict-safe synchronization with explicit offline behavior.
+10. Lightweight Windows desktop client, launcher/service and installer.
+11. Android offline client, pinned-certificate connection and distribution build.
+12. Security hardening, observability, backup/restore and release automation.
 
 ## Initial API
 

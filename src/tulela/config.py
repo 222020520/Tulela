@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     environment: str = "development"
     host: str = "127.0.0.1"
     port: int = 8765
+    tls_certfile: str = ""
+    tls_keyfile: str = ""
     api_prefix: str = "/api/v1"
     log_level: str = "INFO"
     memory_db_path: str = ".tulela/memory.sqlite3"

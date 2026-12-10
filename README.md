@@ -222,3 +222,26 @@ API sequence:
 3. Windows reviews GET /api/v1/devices and approves with POST /api/v1/devices/pairing-requests/{request_id}/approve.
 4. Android redeems with POST /api/v1/devices/pairing-requests/{request_id}/redeem and its poll_secret.
 5. Android validates its credential with GET /api/v1/devices/me; Windows revokes access with DELETE /api/v1/devices/{device_id}.
+
+
+## Secure Windows–Android LAN transport
+
+TULELA remains loopback-only by default. Remote binding is rejected unless both a TLS certificate and private key are configured. Generate a self-signed host identity on Windows after installing TULELA:
+
+    python -m pip install -e .
+    tulela-cert --host 192.168.1.25
+
+Replace the example address with the Windows computer's current LAN IP. The command writes the certificate and private key under .tulela/tls and prints the certificate SHA-256 fingerprint. Keep the private key on Windows; only the fingerprint/certificate may be shared with the Android client. The Android client must pin the exact fingerprint rather than disabling certificate validation.
+
+For LAN mode, configure .env with:
+
+    TULELA_HOST=0.0.0.0
+    TULELA_PORT=8765
+    TULELA_TLS_CERTFILE=.tulela/tls/host.crt
+    TULELA_TLS_KEYFILE=.tulela/tls/host.key
+
+Then start TULELA with `python -m tulela.main`. The API is served over HTTPS. If the certificate or key is missing, startup fails closed. The default local-only mode needs no certificate.
+
+**LAN safety boundary:** until device-scoped authorization is implemented for every application route, remote clients are restricted to health, pairing claim/redeem, and their own device credential validation. The Windows loopback interface retains the full local API. Android does not yet receive access to memory, tools, or synchronization endpoints. Do not configure router port forwarding or expose TULELA to the public internet.
+
+The self-signed certificate expires after 397 days. If it is replaced, Android must verify and approve the new fingerprint before reconnecting. A changed fingerprint must never be silently trusted.

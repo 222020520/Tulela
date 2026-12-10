@@ -3,6 +3,7 @@
 from hmac import compare_digest
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 
 from tulela import __version__
 from tulela.config import get_settings
@@ -19,6 +20,7 @@ from tulela.core.tool_executor import (
     ToolNotFoundError,
 )
 from tulela.core.tool_registry import build_default_registry
+from tulela.transport import is_loopback_address, remote_request_is_allowed
 from tulela.core.users import UserStore
 from tulela.schemas import (
     AssistantMessageRequest,
@@ -71,6 +73,19 @@ def create_app(
     app.state.session_store = session_store or SessionStore(settings.session_db_path)
     app.state.device_store = device_store or DeviceStore(settings.device_db_path)
     app.state.tool_registry = build_default_registry()
+
+    @app.middleware("http")
+    async def restrict_remote_clients(request: Request, call_next):
+        """Keep unauthenticated host APIs inaccessible from LAN devices."""
+        client_host = request.client.host if request.client else ""
+        if not is_loopback_address(settings.host) and not is_loopback_address(client_host):
+            if not remote_request_is_allowed(request.method, request.url.path, settings.api_prefix):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "This endpoint is not enabled for remote devices."},
+                )
+        return await call_next(request)
+
     app.state.tool_executor = ToolExecutor(
         app.state.tool_registry, app.state.memory_store, app.state.audit_store
     )
