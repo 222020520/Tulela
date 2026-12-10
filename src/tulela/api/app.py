@@ -1,4 +1,5 @@
 """FastAPI application factory and local-first TULELA endpoints."""
+
 from hmac import compare_digest
 
 from fastapi import FastAPI, Header, HTTPException, Query, Request
