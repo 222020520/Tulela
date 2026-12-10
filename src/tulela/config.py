@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     approval_db_path: str = ".tulela/approvals.sqlite3"
     user_db_path: str = ".tulela/users.sqlite3"
     session_db_path: str = ".tulela/sessions.sqlite3"
+    device_db_path: str = ".tulela/devices.sqlite3"
     session_ttl_seconds: int = 43_200
     approval_key: str = ""
 

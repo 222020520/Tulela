@@ -199,3 +199,26 @@ The local identity layer now supports credential verification and opaque bearer 
 Session tokens are generated with a cryptographically secure random source. Only SHA-256 token digests are persisted in `.tulela/sessions.sqlite3`; the raw token is returned once at login. Sessions expire after 12 hours by default and can be configured with `TULELA_SESSION_TTL_SECONDS` (60 seconds to 30 days). The database path is configurable with `TULELA_SESSION_DB_PATH`.
 
 This is the session foundation, not yet a complete authorization boundary: existing application endpoints are not all protected by login checks in this stage. Do not expose TULELA beyond the local machine until route-level authorization, account provisioning, role permissions, and transport security are completed. Account creation remains an explicit local setup operation; there is no public self-registration endpoint.
+
+
+## Windows–Android device pairing foundation
+
+The host-side pairing API uses authenticated Windows user sessions and a short-lived, single-use pairing code. A mobile client claims the code, Windows explicitly approves the pending device, and the mobile client redeems its private polling secret for a device bearer token. The host can list devices and revoke them; revocation invalidates the token.
+
+- Pairing codes expire after five minutes by default and are single-use.
+- Pending pairing requests expire no later than ten minutes after claim.
+- Pairing secrets and device bearer tokens are stored only as SHA-256 digests.
+- The device bearer token is returned once, only after Windows approval.
+- Device listing never returns credentials.
+- Device credentials are separate from user login sessions.
+- Pairing does not grant access to Windows tools; route-level device permissions are a later security milestone.
+
+The pairing database is .tulela/devices.sqlite3 and can be configured with TULELA_DEVICE_DB_PATH. Pairing is an API foundation only: no Android UI, QR scanner, encrypted LAN listener, sync engine, or installable app has shipped yet. Keep the host bound to 127.0.0.1; do not expose it to a network until TLS and a reviewed LAN transport are implemented.
+
+API sequence:
+
+1. Windows signs in and calls POST /api/v1/devices/pairing-codes.
+2. Android calls POST /api/v1/devices/pairing-requests with the code and device details.
+3. Windows reviews GET /api/v1/devices and approves with POST /api/v1/devices/pairing-requests/{request_id}/approve.
+4. Android redeems with POST /api/v1/devices/pairing-requests/{request_id}/redeem and its poll_secret.
+5. Android validates its credential with GET /api/v1/devices/me; Windows revokes access with DELETE /api/v1/devices/{device_id}.

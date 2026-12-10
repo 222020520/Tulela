@@ -8,6 +8,7 @@ from tulela import __version__
 from tulela.config import get_settings
 from tulela.core.approvals import ApprovalRequestError, ApprovalStore
 from tulela.core.audit import AuditStore
+from tulela.core.devices import DevicePairingError, DeviceStore
 from tulela.core.memory import MemoryStore
 from tulela.core.orchestrator import AssistantOrchestrator, ModelUnavailableError
 from tulela.core.sessions import SessionStore
@@ -36,6 +37,14 @@ from tulela.schemas import (
     ToolExecutionRequest,
     ToolExecutionResponse,
     UserResponse,
+    DeviceApprovalResponse,
+    DevicePairingClaimRequest,
+    DevicePairingClaimResponse,
+    DevicePairingCodeResponse,
+    DevicePairingRedeemRequest,
+    DevicePairingRedeemResponse,
+    DeviceResponse,
+    DeviceSessionResponse,
 )
 
 
@@ -46,6 +55,7 @@ def create_app(
     approval_store: ApprovalStore | None = None,
     user_store: UserStore | None = None,
     session_store: SessionStore | None = None,
+    device_store: DeviceStore | None = None,
 ) -> FastAPI:
     settings = get_settings()
     app = FastAPI(
@@ -59,6 +69,7 @@ def create_app(
     app.state.approval_store = approval_store or ApprovalStore(settings.approval_db_path)
     app.state.user_store = user_store or UserStore(settings.user_db_path)
     app.state.session_store = session_store or SessionStore(settings.session_db_path)
+    app.state.device_store = device_store or DeviceStore(settings.device_db_path)
     app.state.tool_registry = build_default_registry()
     app.state.tool_executor = ToolExecutor(
         app.state.tool_registry, app.state.memory_store, app.state.audit_store
@@ -120,6 +131,129 @@ def create_app(
         token = authorization.partition(" ")[2] if authorization else ""
         request.app.state.session_store.revoke_session(token)
         return {"logged_out": True}
+
+
+    @app.post(
+        f"${settings.api_prefix}/devices/pairing-codes",
+        response_model=DevicePairingCodeResponse,
+        tags=["devices"],
+    )
+    async def create_device_pairing_code(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> DevicePairingCodeResponse:
+        """Create a short-lived code from an authenticated Windows host session."""
+        _, user = require_session(request, authorization)
+        item = request.app.state.device_store.create_pairing_code(user["id"])
+        return DevicePairingCodeResponse(**item)
+
+    @app.post(
+        f"${settings.api_prefix}/devices/pairing-requests",
+        response_model=DevicePairingClaimResponse,
+        tags=["devices"],
+    )
+    async def claim_device_pairing(
+        payload: DevicePairingClaimRequest, request: Request
+    ) -> DevicePairingClaimResponse:
+        """Claim a one-use pairing code from the mobile client."""
+        try:
+            item = request.app.state.device_store.claim_pairing(
+                payload.code,
+                name=payload.name,
+                platform=payload.platform,
+                client_device_id=payload.client_device_id,
+            )
+        except DevicePairingError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return DevicePairingClaimResponse(**item)
+
+    @app.post(
+        f"${settings.api_prefix}/devices/pairing-requests/{{request_id}}/approve",
+        response_model=DeviceApprovalResponse,
+        tags=["devices"],
+    )
+    async def approve_device_pairing(
+        request_id: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> DeviceApprovalResponse:
+        """Require an authenticated host user to approve the pending device."""
+        _, user = require_session(request, authorization)
+        try:
+            item = request.app.state.device_store.approve_pairing(user["id"], request_id)
+        except DevicePairingError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return DeviceApprovalResponse(**item)
+
+    @app.post(
+        f"${settings.api_prefix}/devices/pairing-requests/{{request_id}}/redeem",
+        response_model=DevicePairingRedeemResponse,
+        tags=["devices"],
+    )
+    async def redeem_device_pairing(
+        request_id: str,
+        payload: DevicePairingRedeemRequest,
+        request: Request,
+    ) -> DevicePairingRedeemResponse:
+        """Issue the device bearer token once, after host approval."""
+        try:
+            item = request.app.state.device_store.redeem_pairing(
+                request_id, payload.poll_secret
+            )
+        except DevicePairingError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return DevicePairingRedeemResponse(**item)
+
+    @app.get(
+        f"${settings.api_prefix}/devices",
+        response_model=list[DeviceResponse],
+        tags=["devices"],
+    )
+    async def list_paired_devices(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> list[DeviceResponse]:
+        """List pending, active and revoked devices for the signed-in host user."""
+        _, user = require_session(request, authorization)
+        return [
+            DeviceResponse(**item)
+            for item in request.app.state.device_store.list_devices(user["id"])
+        ]
+
+    @app.delete(f"${settings.api_prefix}/devices/{{device_id}}", tags=["devices"])
+    async def revoke_paired_device(
+        device_id: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, bool]:
+        """Revoke a device owned by the signed-in host user."""
+        _, user = require_session(request, authorization)
+        revoked = request.app.state.device_store.revoke_device(user["id"], device_id)
+        if not revoked:
+            raise HTTPException(status_code=404, detail="Active or pending device not found.")
+        return {"revoked": True}
+
+    @app.get(
+        f"${settings.api_prefix}/devices/me",
+        response_model=DeviceSessionResponse,
+        tags=["devices"],
+    )
+    async def current_device(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> DeviceSessionResponse:
+        """Validate an Android or companion-device bearer credential."""
+        if authorization is None:
+            raise HTTPException(status_code=401, detail="A device bearer token is required.")
+        scheme, separator, token = authorization.partition(" ")
+        if not separator or scheme.lower() != "bearer" or not token:
+            raise HTTPException(status_code=401, detail="A valid device bearer token is required.")
+        device = request.app.state.device_store.authenticate_device(token)
+        if device is None:
+            raise HTTPException(status_code=401, detail="Device credential is invalid or revoked.")
+        return DeviceSessionResponse(**device)
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     async def health() -> HealthResponse:

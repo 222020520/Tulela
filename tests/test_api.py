@@ -255,3 +255,73 @@ def test_login_me_and_logout_flow(tmp_path) -> None:
     assert logged_out.status_code == 200
     assert logged_out.json()["logged_out"] is True
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+
+
+
+def test_device_pairing_api_requires_host_login_and_explicit_approval(tmp_path) -> None:
+    from tulela.core.devices import DeviceStore
+    from tulela.core.sessions import SessionStore
+    from tulela.core.users import UserStore
+
+    users = UserStore(tmp_path / "users.sqlite3")
+    user = users.create_user("hostuser", "a-long-password-for-device-tests")
+    sessions = SessionStore(tmp_path / "sessions.sqlite3")
+    devices = DeviceStore(tmp_path / "devices.sqlite3")
+    client = TestClient(
+        create_app(
+            user_store=users,
+            session_store=sessions,
+            device_store=devices,
+            memory_store=MemoryStore(tmp_path / "memory.sqlite3"),
+            audit_store=AuditStore(tmp_path / "audit.sqlite3"),
+            approval_store=ApprovalStore(tmp_path / "approvals.sqlite3"),
+        )
+    )
+
+    assert client.post("/api/v1/devices/pairing-codes").status_code == 401
+    session = sessions.create_session(user["id"])
+    host_headers = {"Authorization": f"Bearer {session['token']}"}
+    code_response = client.post("/api/v1/devices/pairing-codes", headers=host_headers)
+    assert code_response.status_code == 200
+    code = code_response.json()["code"]
+
+    claim = client.post(
+        "/api/v1/devices/pairing-requests",
+        json={
+            "code": code,
+            "name": "Test Android",
+            "platform": "android",
+            "client_device_id": "android-test-01",
+        },
+    )
+    assert claim.status_code == 200
+    request_id = claim.json()["request_id"]
+    poll_secret = claim.json()["poll_secret"]
+
+    waiting = client.post(
+        f"/api/v1/devices/pairing-requests/{request_id}/redeem",
+        json={"poll_secret": poll_secret},
+    )
+    assert waiting.status_code == 409
+    pending = client.get("/api/v1/devices", headers=host_headers)
+    assert pending.status_code == 200
+    assert pending.json()[0]["status"] == "pending"
+
+    approved = client.post(
+        f"/api/v1/devices/pairing-requests/{request_id}/approve",
+        headers=host_headers,
+    )
+    assert approved.status_code == 200
+    redeemed = client.post(
+        f"/api/v1/devices/pairing-requests/{request_id}/redeem",
+        json={"poll_secret": poll_secret},
+    )
+    assert redeemed.status_code == 200
+    device_token = redeemed.json()["device_token"]
+    device_headers = {"Authorization": f"Bearer {device_token}"}
+    assert client.get("/api/v1/devices/me", headers=device_headers).status_code == 200
+
+    device_id = redeemed.json()["device_id"]
+    revoked = client.delete(f"/api/v1/devices/{device_id}", headers=host_headers)
+    assert revoked.status_code == 200
+    assert client.get("/api/v1/devices/me", headers=device_headers).status_code == 401
