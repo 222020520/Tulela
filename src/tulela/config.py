@@ -19,6 +19,8 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     memory_db_path: str = ".tulela/memory.sqlite3"
     audit_db_path: str = ".tulela/audit.sqlite3"
+    approval_db_path: str = ".tulela/approvals.sqlite3"
+    approval_key: str = ""
 
 
 @lru_cache(maxsize=1)
