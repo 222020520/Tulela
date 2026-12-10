@@ -1,7 +1,6 @@
 from tulela.core.orchestrator import AssistantOrchestrator, ModelUnavailableError
 
 
-
 class FakeProvider:
     name = "test-provider"
 
