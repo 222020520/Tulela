@@ -1,16 +1,22 @@
 from fastapi.testclient import TestClient
+
 from tulela.api.app import create_app
 from tulela.core.orchestrator import AssistantOrchestrator
+from tulela.core.tool_registry import ToolDefinition, ToolRegistry
+
 
 class FakeProvider:
     name = "test-provider"
+
     async def generate(self, prompt: str, *, conversation_id: str) -> str:
         return f"Received: {prompt}"
+
 
 def test_health_endpoint() -> None:
     response = TestClient(create_app()).get("/health")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
+
 
 def test_assistant_endpoint_with_provider() -> None:
     client = TestClient(create_app(AssistantOrchestrator(FakeProvider())))
@@ -19,8 +25,11 @@ def test_assistant_endpoint_with_provider() -> None:
     assert response.json()["response"] == "Received: Hello TULELA"
     assert response.json()["provider"] == "test-provider"
 
+
 def test_assistant_endpoint_without_provider_returns_503() -> None:
-    response = TestClient(create_app()).post("/api/v1/assistant/message", json={"message": "Hello"})
+    response = TestClient(create_app()).post(
+        "/api/v1/assistant/message", json={"message": "Hello"}
+    )
     assert response.status_code == 503
 
 
@@ -47,3 +56,31 @@ def test_memory_api_create_and_search(tmp_path) -> None:
     result = client.get("/api/v1/memory", params={"q": "locally"})
     assert result.status_code == 200
     assert result.json()[0]["id"] == created.json()["id"]
+
+
+def test_tools_endpoint_lists_disabled_capabilities() -> None:
+    response = TestClient(create_app()).get("/api/v1/tools")
+    assert response.status_code == 200
+    tools = {item["name"]: item for item in response.json()}
+    assert {"memory.search", "memory.remember", "system.health"} <= tools.keys()
+    assert all(item["enabled"] is False for item in tools.values())
+    assert tools["memory.remember"]["requires_approval"] is True
+
+
+def test_registry_rejects_duplicate_and_invalid_risk() -> None:
+    registry = ToolRegistry()
+    definition = ToolDefinition("test.read", "Read test data.", "low", False)
+    registry.register(definition)
+    try:
+        registry.register(definition)
+    except ValueError as exc:
+        assert "already registered" in str(exc)
+    else:
+        raise AssertionError("Duplicate tool registration should fail.")
+
+    try:
+        registry.register(ToolDefinition("test.bad", "Bad risk.", "unknown", False))
+    except ValueError as exc:
+        assert "risk level" in str(exc)
+    else:
+        raise AssertionError("Unsupported risk level should fail.")
