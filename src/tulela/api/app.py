@@ -47,6 +47,7 @@ from tulela.schemas import (
     UserResponse,
 )
 
+
 def create_app(
     orchestrator: AssistantOrchestrator | None = None,
     memory_store: MemoryStore | None = None,
