@@ -170,7 +170,7 @@ def create_app(
         return DevicePairingClaimResponse(**item)
 
     @app.post(
-        f"{settings.api_prefix}/devices/pairing-requests/{request_id}/approve",
+        f"{settings.api_prefix}/devices/pairing-requests/{{request_id}}/approve",
         response_model=DeviceApprovalResponse,
         tags=["devices"],
     )
@@ -188,7 +188,7 @@ def create_app(
         return DeviceApprovalResponse(**item)
 
     @app.post(
-        f"{settings.api_prefix}/devices/pairing-requests/{request_id}/redeem",
+        f"{settings.api_prefix}/devices/pairing-requests/{{request_id}}/redeem",
         response_model=DevicePairingRedeemResponse,
         tags=["devices"],
     )
@@ -222,7 +222,7 @@ def create_app(
             for item in request.app.state.device_store.list_devices(user["id"])
         ]
 
-    @app.delete(f"{settings.api_prefix}/devices/{device_id}", tags=["devices"])
+    @app.delete(f"{settings.api_prefix}/devices/{{device_id}}", tags=["devices"])
     async def revoke_paired_device(
         device_id: str,
         request: Request,
