@@ -180,3 +180,11 @@ API flow:
 The first identity layer stores local user accounts in `.tulela/users.sqlite3`. Passwords are salted and hashed with the Python standard-library scrypt implementation; plaintext passwords and password hashes are never returned by the public user-store methods. Usernames are normalized and unique, and passwords must be 12-256 characters.
 
 This stage provides the storage and credential-verification foundation only. It does not yet expose registration or login routes, issue sessions, or provide multi-user authorization. Those capabilities will be added in separate tested stages before any network exposure.
+
+## Local login sessions
+
+The local identity layer now supports credential verification and opaque bearer sessions. Use `POST /api/v1/auth/login` with a username and password to receive a session token, `GET /api/v1/auth/me` with an `Authorization: Bearer <token>` header to resolve the current account, and `POST /api/v1/auth/logout` with the same header to revoke that session.
+
+Session tokens are generated with a cryptographically secure random source. Only SHA-256 token digests are persisted in `.tulela/sessions.sqlite3`; the raw token is returned once at login. Sessions expire after 12 hours by default and can be configured with `TULELA_SESSION_TTL_SECONDS` (60 seconds to 30 days). The database path is configurable with `TULELA_SESSION_DB_PATH`.
+
+This is the session foundation, not yet a complete authorization boundary: existing application endpoints are not all protected by login checks in this stage. Do not expose TULELA beyond the local machine until route-level authorization, account provisioning, role permissions, and transport security are completed. Account creation remains an explicit local setup operation; there is no public self-registration endpoint.

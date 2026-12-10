@@ -214,3 +214,44 @@ def test_audit_survives_store_reopen_and_limits_results(tmp_path) -> None:
     )
     reopened = AuditStore(path)
     assert reopened.list_events(1)[0]["tool_name"] == "system.health"
+
+
+
+def test_login_me_and_logout_flow(tmp_path) -> None:
+    from tulela.core.sessions import SessionStore
+    from tulela.core.users import UserStore
+
+    users = UserStore(tmp_path / "users.sqlite3")
+    users.create_user("operator", "a-long-password-for-login-tests")
+    sessions = SessionStore(tmp_path / "sessions.sqlite3")
+    client = TestClient(
+        create_app(
+            user_store=users,
+            session_store=sessions,
+            memory_store=MemoryStore(tmp_path / "memory.sqlite3"),
+            audit_store=AuditStore(tmp_path / "audit.sqlite3"),
+            approval_store=ApprovalStore(tmp_path / "approvals.sqlite3"),
+        )
+    )
+
+    invalid = client.post(
+        "/api/v1/auth/login",
+        json={"username": "operator", "password": "incorrect-password"},
+    )
+    assert invalid.status_code == 401
+    logged_in = client.post(
+        "/api/v1/auth/login",
+        json={"username": "OPERATOR", "password": "a-long-password-for-login-tests"},
+    )
+    assert logged_in.status_code == 200
+    token = logged_in.json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    current = client.get("/api/v1/auth/me", headers=headers)
+    assert current.status_code == 200
+    assert current.json()["username"] == "operator"
+
+    logged_out = client.post("/api/v1/auth/logout", headers=headers)
+    assert logged_out.status_code == 200
+    assert logged_out.json()["logged_out"] is True
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401

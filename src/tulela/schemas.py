@@ -16,6 +16,25 @@ class AssistantMessageResponse(BaseModel):
     provider: str
 
 
+class LoginRequest(BaseModel):
+    username: str = Field(min_length=3, max_length=64)
+    password: str = Field(min_length=12, max_length=256)
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_at: str
+    user: "UserResponse"
+
+
+class UserResponse(BaseModel):
+    id: str
+    username: str
+    created_at: str
+    enabled: bool
+
+
 class HealthResponse(BaseModel):
     status: str
     application: str
