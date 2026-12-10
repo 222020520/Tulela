@@ -49,6 +49,16 @@ class ToolExecutionResponse(BaseModel):
     result: dict[str, Any]
 
 
+class AuditEventResponse(BaseModel):
+    id: str
+    created_at: str
+    actor: str
+    tool_name: str
+    status: str
+    argument_names: list[str]
+    detail: str
+
+
 class MemoryCreateRequest(BaseModel):
     content: str = Field(min_length=1, max_length=20_000)
     tags: list[str] = Field(default_factory=list, max_length=20)
