@@ -112,18 +112,31 @@ Planned capabilities:
 
 ---
 
+## Device and installation direction
+
+TULELA is designed for **Option C: a Windows host with an independent Android client**.
+
+- **Windows:** the main installation runs TULELA Core locally and provides the full host capabilities when the computer is on.
+- **Android:** a separate mobile installation keeps basic features such as notes, tasks, saved items and settings available when Windows is off.
+- **Connected mode:** when paired and connected, Android can access explicitly authorized Windows-hosted capabilities.
+- **Security:** initial pairing is intended for the same trusted local network, with a short-lived code, confirmation on Windows, revocable device credentials and encrypted authenticated transport.
+- **Offline behavior:** mobile data remains on the phone until synchronization is confirmed. Conflicts must not be silently overwritten.
+
+The Windows installer and Android application are **not available yet**. This section records the accepted architecture, not a claim that installable builds already exist. See [ADR-002](docs/ADR-002-windows-host-android-client.md).
+
 ## Development Roadmap
 
 | Phase | Objective |
 |---|---|
-| Phase 1 | Core assistant infrastructure |
-| Phase 2 | AI reasoning and model integration |
-| Phase 3 | Persistent memory |
-| Phase 4 | Voice recognition and responses |
-| Phase 5 | Autonomous agent coordination |
-| Phase 6 | Computer and desktop interaction |
-| Phase 7 | External integrations |
-| Phase 8 | Advanced automation and orchestration |
+| 1 | Core assistant infrastructure |
+| 2 | Local inference and model integration |
+| 3 | Persistent memory and user controls |
+| 4 | Voice recognition and responses |
+| 5 | Autonomous agent coordination and permissions |
+| 6 | Computer and desktop interaction |
+| 7 | Windows desktop client and installer |
+| 8 | Android offline client and secure pairing |
+| 9 | Synchronization, external integrations and advanced automation |
 
 These phases describe the intended development direction, not a claim that the features are already implemented.
 
@@ -155,7 +168,6 @@ The ultimate objective is to create a sophisticated personal AI operating system
 *Category: Artificial Intelligence / Autonomous Agents / Personal AI Infrastructure*  
 *Inspiration: JARVIS (Iron Man)*
 
-
 ## Sensitive tool approvals
 
 TULELA does not accept a caller-supplied `approved: true` flag. A tool marked as requiring approval must be submitted as an approval request, reviewed, approved with the separately configured `TULELA_APPROVAL_KEY`, and then executed using its one-time request ID.
@@ -173,7 +185,6 @@ API flow:
 1. `POST /api/v1/tools/requests` with `tool_name` and `arguments`.
 2. `POST /api/v1/tools/requests/{request_id}/approve` with the approval header, or use `/reject`.
 3. `POST /api/v1/tools/execute` with `tool_name` and `approval_request_id`.
-
 
 ## Local identity foundation
 
