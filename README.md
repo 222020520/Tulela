@@ -173,3 +173,10 @@ API flow:
 1. `POST /api/v1/tools/requests` with `tool_name` and `arguments`.
 2. `POST /api/v1/tools/requests/{request_id}/approve` with the approval header, or use `/reject`.
 3. `POST /api/v1/tools/execute` with `tool_name` and `approval_request_id`.
+
+
+## Local identity foundation
+
+The first identity layer stores local user accounts in `.tulela/users.sqlite3`. Passwords are salted and hashed with the Python standard-library scrypt implementation; plaintext passwords and password hashes are never returned by the public user-store methods. Usernames are normalized and unique, and passwords must be 12-256 characters.
+
+This stage provides the storage and credential-verification foundation only. It does not yet expose registration or login routes, issue sessions, or provide multi-user authorization. Those capabilities will be added in separate tested stages before any network exposure.
