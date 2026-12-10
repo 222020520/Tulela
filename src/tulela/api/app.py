@@ -36,7 +36,6 @@ from tulela.schemas import (
     ToolCapabilityResponse,
     ToolExecutionRequest,
     ToolExecutionResponse,
-    UserResponse,
     DeviceApprovalResponse,
     DevicePairingClaimRequest,
     DevicePairingClaimResponse,
@@ -45,6 +44,7 @@ from tulela.schemas import (
     DevicePairingRedeemResponse,
     DeviceResponse,
     DeviceSessionResponse,
+    UserResponse,
 )
 
 
