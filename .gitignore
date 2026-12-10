@@ -21,6 +21,7 @@ build/
 !.env.example
 
 # Logs and local state
+.tulela/
 *.log
 *.sqlite3
 *.db
