@@ -5,6 +5,12 @@ from tulela import __version__
 from tulela.config import get_settings
 from tulela.core.memory import MemoryStore
 from tulela.core.orchestrator import AssistantOrchestrator, ModelUnavailableError
+from tulela.core.tool_executor import (
+    ApprovalRequiredError,
+    ToolDisabledError,
+    ToolExecutor,
+    ToolNotFoundError,
+)
 from tulela.core.tool_registry import build_default_registry
 from tulela.schemas import (
     AssistantMessageRequest,
@@ -14,6 +20,8 @@ from tulela.schemas import (
     MemoryCreateRequest,
     MemoryResponse,
     ToolCapabilityResponse,
+    ToolExecutionRequest,
+    ToolExecutionResponse,
 )
 
 
@@ -30,6 +38,7 @@ def create_app(
     app.state.orchestrator = orchestrator or AssistantOrchestrator()
     app.state.memory_store = memory_store or MemoryStore(settings.memory_db_path)
     app.state.tool_registry = build_default_registry()
+    app.state.tool_executor = ToolExecutor(app.state.tool_registry, app.state.memory_store)
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     async def health() -> HealthResponse:
@@ -44,6 +53,7 @@ def create_app(
         return CapabilityResponse(
             local_memory=True,
             model_provider_configured=request.app.state.orchestrator._provider is not None,
+            tool_execution_enabled=True,
         )
 
     @app.get(
@@ -52,11 +62,36 @@ def create_app(
         tags=["tools"],
     )
     async def list_tools(request: Request) -> list[ToolCapabilityResponse]:
-        """List declared capabilities; this endpoint never executes a tool."""
+        """List explicitly allowlisted capabilities."""
         return [
             ToolCapabilityResponse(**item)
             for item in request.app.state.tool_registry.list_tools()
         ]
+
+    @app.post(
+        f"{settings.api_prefix}/tools/execute",
+        response_model=ToolExecutionResponse,
+        tags=["tools"],
+    )
+    async def execute_tool(
+        payload: ToolExecutionRequest, request: Request
+    ) -> ToolExecutionResponse:
+        """Execute one allowlisted tool with per-call approval where required."""
+        try:
+            result = request.app.state.tool_executor.execute(
+                payload.tool_name,
+                payload.arguments,
+                approved=payload.approved,
+            )
+        except ToolNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ToolDisabledError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        except ApprovalRequiredError as exc:
+            raise HTTPException(status_code=428, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return ToolExecutionResponse(tool_name=payload.tool_name, result=result)
 
     @app.post(f"{settings.api_prefix}/memory", response_model=MemoryResponse, tags=["memory"])
     async def create_memory(payload: MemoryCreateRequest, request: Request) -> MemoryResponse:
