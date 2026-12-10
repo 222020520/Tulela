@@ -17,12 +17,17 @@ from tulela.core.tool_executor import (
     ToolNotFoundError,
 )
 from tulela.core.tool_registry import build_default_registry
+from tulela.core.sessions import SessionStore
+from tulela.core.users import UserStore
 from tulela.schemas import (
     AssistantMessageRequest,
     AssistantMessageResponse,
     AuditEventResponse,
     CapabilityResponse,
     HealthResponse,
+    LoginRequest,
+    LoginResponse,
+    UserResponse,
     MemoryCreateRequest,
     MemoryResponse,
     ToolApprovalDecisionResponse,
@@ -39,6 +44,8 @@ def create_app(
     memory_store: MemoryStore | None = None,
     audit_store: AuditStore | None = None,
     approval_store: ApprovalStore | None = None,
+    user_store: UserStore | None = None,
+    session_store: SessionStore | None = None,
 ) -> FastAPI:
     settings = get_settings()
     app = FastAPI(
@@ -50,10 +57,70 @@ def create_app(
     app.state.memory_store = memory_store or MemoryStore(settings.memory_db_path)
     app.state.audit_store = audit_store or AuditStore(settings.audit_db_path)
     app.state.approval_store = approval_store or ApprovalStore(settings.approval_db_path)
+    app.state.user_store = user_store or UserStore(settings.user_db_path)
+    app.state.session_store = session_store or SessionStore(settings.session_db_path)
     app.state.tool_registry = build_default_registry()
     app.state.tool_executor = ToolExecutor(
         app.state.tool_registry, app.state.memory_store, app.state.audit_store
     )
+
+
+    @app.post(
+        f"{settings.api_prefix}/auth/login",
+        response_model=LoginResponse,
+        tags=["authentication"],
+    )
+    async def login(payload: LoginRequest, request: Request) -> LoginResponse:
+        """Verify local credentials and issue an opaque bearer session."""
+        user = request.app.state.user_store.authenticate(payload.username, payload.password)
+        if user is None:
+            raise HTTPException(status_code=401, detail="Invalid username or password.")
+        session = request.app.state.session_store.create_session(
+            user["id"], ttl_seconds=settings.session_ttl_seconds
+        )
+        return LoginResponse(
+            access_token=session["token"],
+            expires_at=session["expires_at"],
+            user=UserResponse(**user),
+        )
+
+    def require_session(request: Request, authorization: str | None) -> tuple[dict, dict]:
+        if authorization is None:
+            raise HTTPException(status_code=401, detail="A bearer session is required.")
+        scheme, separator, token = authorization.partition(" ")
+        if not separator or scheme.lower() != "bearer" or not token:
+            raise HTTPException(status_code=401, detail="A valid bearer session is required.")
+        session = request.app.state.session_store.get_session(token)
+        if session is None:
+            raise HTTPException(status_code=401, detail="Session is invalid, expired, or revoked.")
+        user = request.app.state.user_store.get_user_by_id(session["user_id"])
+        if user is None or not user["enabled"]:
+            raise HTTPException(status_code=401, detail="Session account is unavailable.")
+        return session, user
+
+    @app.get(
+        f"{settings.api_prefix}/auth/me",
+        response_model=UserResponse,
+        tags=["authentication"],
+    )
+    async def current_user(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> UserResponse:
+        """Return the account associated with the supplied bearer session."""
+        _, user = require_session(request, authorization)
+        return UserResponse(**user)
+
+    @app.post(f"{settings.api_prefix}/auth/logout", tags=["authentication"])
+    async def logout(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, bool]:
+        """Revoke the current bearer session."""
+        require_session(request, authorization)
+        token = authorization.partition(" ")[2] if authorization else ""
+        request.app.state.session_store.revoke_session(token)
+        return {"logged_out": True}
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     async def health() -> HealthResponse:

@@ -142,6 +142,14 @@ class UserStore:
             return None
         return self._public_user(row)
 
+    def get_user_by_id(self, user_id: str) -> dict[str, Any] | None:
+        """Return non-secret account details by stable user ID."""
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM users WHERE id = ?", (user_id,)
+            ).fetchone()
+        return self._public_user(row) if row is not None else None
+
     def get_user(self, username: str) -> dict[str, Any] | None:
         """Return non-secret account details for a normalized username."""
         try:

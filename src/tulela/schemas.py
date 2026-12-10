@@ -21,18 +21,18 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=12, max_length=256)
 
 
-class LoginResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-    expires_at: str
-    user: "UserResponse"
-
-
 class UserResponse(BaseModel):
     id: str
     username: str
     created_at: str
     enabled: bool
+
+
+class LoginResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    expires_at: str
+    user: UserResponse
 
 
 class HealthResponse(BaseModel):
