@@ -3,6 +3,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 
 from tulela import __version__
 from tulela.config import get_settings
+from tulela.core.audit import AuditStore
 from tulela.core.memory import MemoryStore
 from tulela.core.orchestrator import AssistantOrchestrator, ModelUnavailableError
 from tulela.core.tool_executor import (
@@ -15,6 +16,7 @@ from tulela.core.tool_registry import build_default_registry
 from tulela.schemas import (
     AssistantMessageRequest,
     AssistantMessageResponse,
+    AuditEventResponse,
     CapabilityResponse,
     HealthResponse,
     MemoryCreateRequest,
@@ -28,6 +30,7 @@ from tulela.schemas import (
 def create_app(
     orchestrator: AssistantOrchestrator | None = None,
     memory_store: MemoryStore | None = None,
+    audit_store: AuditStore | None = None,
 ) -> FastAPI:
     settings = get_settings()
     app = FastAPI(
@@ -37,8 +40,11 @@ def create_app(
     )
     app.state.orchestrator = orchestrator or AssistantOrchestrator()
     app.state.memory_store = memory_store or MemoryStore(settings.memory_db_path)
+    app.state.audit_store = audit_store or AuditStore(settings.audit_db_path)
     app.state.tool_registry = build_default_registry()
-    app.state.tool_executor = ToolExecutor(app.state.tool_registry, app.state.memory_store)
+    app.state.tool_executor = ToolExecutor(
+        app.state.tool_registry, app.state.memory_store, app.state.audit_store
+    )
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     async def health() -> HealthResponse:
@@ -89,9 +95,22 @@ def create_app(
             raise HTTPException(status_code=403, detail=str(exc)) from exc
         except ApprovalRequiredError as exc:
             raise HTTPException(status_code=428, detail=str(exc)) from exc
-        except ValueError as exc:
+        except (ValueError, TypeError) as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         return ToolExecutionResponse(tool_name=payload.tool_name, result=result)
+
+    @app.get(
+        f"{settings.api_prefix}/audit",
+        response_model=list[AuditEventResponse],
+        tags=["audit"],
+    )
+    async def list_audit_events(
+        request: Request,
+        limit: int = Query(default=50, ge=1, le=200),
+    ) -> list[AuditEventResponse]:
+        """Return recent tool activity without exposing argument values."""
+        events = request.app.state.audit_store.list_events(limit)
+        return [AuditEventResponse(**event) for event in events]
 
     @app.post(f"{settings.api_prefix}/memory", response_model=MemoryResponse, tags=["memory"])
     async def create_memory(payload: MemoryCreateRequest, request: Request) -> MemoryResponse:
