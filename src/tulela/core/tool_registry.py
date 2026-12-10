@@ -1,7 +1,7 @@
-"""Metadata-only registry for TULELA capabilities.
+"""Metadata-only registry for TULELA's explicitly allowlisted capabilities.
 
-This module describes available capabilities. It deliberately does not execute
-commands or expose arbitrary shell, filesystem, or desktop access.
+The registry declares which built-in tools are available. Execution is handled
+separately by ToolExecutor; this catalogue never enables arbitrary code execution.
 """
 from dataclasses import asdict, dataclass
 
@@ -18,7 +18,7 @@ class ToolDefinition:
 
 
 class ToolRegistry:
-    """In-process registry of declared capabilities; execution is not provided."""
+    """In-process registry of declared capabilities."""
 
     def __init__(self) -> None:
         self._tools: dict[str, ToolDefinition] = {}
@@ -40,7 +40,7 @@ class ToolRegistry:
 
 
 def build_default_registry() -> ToolRegistry:
-    """Return TULELA's initial, non-executable capability catalogue."""
+    """Return TULELA's allowlisted built-in capabilities."""
     registry = ToolRegistry()
     registry.register(
         ToolDefinition(
@@ -48,6 +48,7 @@ def build_default_registry() -> ToolRegistry:
             description="Search TULELA's local saved memories.",
             risk_level="low",
             requires_approval=False,
+            enabled=True,
         )
     )
     registry.register(
@@ -56,6 +57,7 @@ def build_default_registry() -> ToolRegistry:
             description="Save a new item to TULELA's local memory.",
             risk_level="medium",
             requires_approval=True,
+            enabled=True,
         )
     )
     registry.register(
@@ -64,6 +66,7 @@ def build_default_registry() -> ToolRegistry:
             description="Read TULELA's local service health.",
             risk_level="low",
             requires_approval=False,
+            enabled=True,
         )
     )
     return registry
