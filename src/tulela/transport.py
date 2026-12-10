@@ -3,6 +3,7 @@
 import argparse
 import ipaddress
 import os
+import re
 import socket
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -21,6 +22,23 @@ def is_loopback_address(host: str) -> bool:
         return ipaddress.ip_address(host.strip()).is_loopback
     except ValueError:
         return False
+
+
+
+def remote_request_is_allowed(method: str, path: str, api_prefix: str) -> bool:
+    """Restrict LAN clients to the pairing and device-self-check surface."""
+    if method == "GET" and path == "/health":
+        return True
+    if method == "GET" and path == f"{api_prefix}/devices/me":
+        return True
+    if method == "POST" and path == f"{api_prefix}/devices/pairing-requests":
+        return True
+    if method == "POST" and re.fullmatch(
+        rf"{re.escape(api_prefix)}/devices/pairing-requests/[0-9a-fA-F-]+/redeem",
+        path,
+    ):
+        return True
+    return False
 
 
 def tls_server_options(settings: object) -> dict[str, str]:
