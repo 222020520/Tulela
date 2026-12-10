@@ -89,6 +89,7 @@ class ApprovalStore:
                     "UPDATE approval_requests SET status = 'expired' WHERE id = ?",
                     (request_id,),
                 )
+                connection.commit()
                 raise ApprovalRequestError("Approval request has expired.")
             connection.execute(
                 "UPDATE approval_requests SET status = ?, decided_at = ? WHERE id = ?",
