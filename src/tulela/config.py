@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     log_level: str = "INFO"
     memory_db_path: str = ".tulela/memory.sqlite3"
+    audit_db_path: str = ".tulela/audit.sqlite3"
 
 
 @lru_cache(maxsize=1)
