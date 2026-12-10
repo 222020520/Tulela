@@ -25,6 +25,14 @@ from tulela.schemas import (
     AssistantMessageResponse,
     AuditEventResponse,
     CapabilityResponse,
+    DeviceApprovalResponse,
+    DevicePairingClaimRequest,
+    DevicePairingClaimResponse,
+    DevicePairingCodeResponse,
+    DevicePairingRedeemRequest,
+    DevicePairingRedeemResponse,
+    DeviceResponse,
+    DeviceSessionResponse,
     HealthResponse,
     LoginRequest,
     LoginResponse,
@@ -36,17 +44,8 @@ from tulela.schemas import (
     ToolCapabilityResponse,
     ToolExecutionRequest,
     ToolExecutionResponse,
-    DeviceApprovalResponse,
-    DevicePairingClaimRequest,
-    DevicePairingClaimResponse,
-    DevicePairingCodeResponse,
-    DevicePairingRedeemRequest,
-    DevicePairingRedeemResponse,
-    DeviceResponse,
-    DeviceSessionResponse,
     UserResponse,
 )
-
 
 def create_app(
     orchestrator: AssistantOrchestrator | None = None,
