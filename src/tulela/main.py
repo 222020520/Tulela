@@ -1,4 +1,5 @@
 """Local development entry point."""
+
 import uvicorn
 
 from tulela.config import get_settings
