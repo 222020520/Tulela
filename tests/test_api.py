@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from tulela.api.app import create_app
+from tulela.core.approvals import ApprovalStore
 from tulela.core.audit import AuditStore
 from tulela.core.memory import MemoryStore
 from tulela.core.orchestrator import AssistantOrchestrator
@@ -85,27 +86,53 @@ def test_memory_search_tool_executes_without_approval(tmp_path) -> None:
     assert response.json()["result"]["items"][0]["content"] == "TULELA is local-first"
 
 
-def test_memory_write_tool_requires_per_call_approval(tmp_path) -> None:
-    client = TestClient(
-        create_app(
-            memory_store=MemoryStore(tmp_path / "api.sqlite3"),
-            audit_store=AuditStore(tmp_path / "audit.sqlite3"),
-        )
-    )
-    payload = {
-        "tool_name": "memory.remember",
-        "arguments": {"content": "Approved memory", "tags": ["test"]},
-    }
-    blocked = client.post("/api/v1/tools/execute", json=payload)
-    assert blocked.status_code == 428
-    assert client.get("/api/v1/memory").json() == []
+def test_memory_write_tool_requires_credentialed_one_time_approval(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("TULELA_APPROVAL_KEY", "test-approval-secret")
+    from tulela.config import get_settings
 
-    approved = client.post(
-        "/api/v1/tools/execute",
-        json={**payload, "approved": True},
-    )
-    assert approved.status_code == 200
-    assert approved.json()["result"]["content"] == "Approved memory"
+    get_settings.cache_clear()
+    try:
+        client = TestClient(
+            create_app(
+                memory_store=MemoryStore(tmp_path / "api.sqlite3"),
+                audit_store=AuditStore(tmp_path / "audit.sqlite3"),
+                approval_store=ApprovalStore(tmp_path / "approvals.sqlite3"),
+            )
+        )
+        payload = {
+            "tool_name": "memory.remember",
+            "arguments": {"content": "Approved memory", "tags": ["test"]},
+        }
+        blocked = client.post("/api/v1/tools/execute", json=payload)
+        assert blocked.status_code == 428
+        assert client.get("/api/v1/memory").json() == []
+
+        queued = client.post("/api/v1/tools/requests", json=payload)
+        assert queued.status_code == 200
+        request_id = queued.json()["id"]
+        denied = client.post(
+            f"/api/v1/tools/requests/{request_id}/approve",
+            headers={"X-TULELA-APPROVAL-KEY": "wrong-key"},
+        )
+        assert denied.status_code == 401
+        approved = client.post(
+            f"/api/v1/tools/requests/{request_id}/approve",
+            headers={"X-TULELA-APPROVAL-KEY": "test-approval-secret"},
+        )
+        assert approved.status_code == 200
+        executed = client.post(
+            "/api/v1/tools/execute",
+            json={"tool_name": "memory.remember", "approval_request_id": request_id},
+        )
+        assert executed.status_code == 200
+        assert executed.json()["result"]["content"] == "Approved memory"
+        replay = client.post(
+            "/api/v1/tools/execute",
+            json={"tool_name": "memory.remember", "approval_request_id": request_id},
+        )
+        assert replay.status_code == 409
+    finally:
+        get_settings.cache_clear()
 
 
 def test_tool_execution_rejects_unknown_tool_and_arguments() -> None:
@@ -137,28 +164,42 @@ def test_registry_rejects_duplicate_and_invalid_risk() -> None:
         raise AssertionError("Unsupported risk level should fail.")
 
 
-def test_audit_records_success_and_approval_denial(tmp_path) -> None:
-    audit = AuditStore(tmp_path / "audit.sqlite3")
-    app = create_app(
-        memory_store=MemoryStore(tmp_path / "memory.sqlite3"),
-        audit_store=audit,
-    )
-    client = TestClient(app)
-    payload = {
-        "tool_name": "memory.remember",
-        "arguments": {"content": "do not store argument values in audit"},
-    }
-    denied = client.post("/api/v1/tools/execute", json=payload)
-    assert denied.status_code == 428
-    allowed = client.post(
-        "/api/v1/tools/execute", json={**payload, "approved": True}
-    )
-    assert allowed.status_code == 200
-    events = client.get("/api/v1/audit").json()
-    assert [event["status"] for event in events] == ["success", "denied"]
-    assert events[0]["actor"] == "local-api"
-    assert events[0]["argument_names"] == ["content"]
-    assert "do not store argument values" not in str(events)
+def test_audit_records_tool_approval_request_and_execution(tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("TULELA_APPROVAL_KEY", "audit-test-secret")
+    from tulela.config import get_settings
+
+    get_settings.cache_clear()
+    try:
+        audit = AuditStore(tmp_path / "audit.sqlite3")
+        client = TestClient(
+            create_app(
+                memory_store=MemoryStore(tmp_path / "memory.sqlite3"),
+                audit_store=audit,
+                approval_store=ApprovalStore(tmp_path / "approvals.sqlite3"),
+            )
+        )
+        payload = {
+            "tool_name": "memory.remember",
+            "arguments": {"content": "do not store argument values in audit"},
+        }
+        queued = client.post("/api/v1/tools/requests", json=payload)
+        request_id = queued.json()["id"]
+        client.post(
+            f"/api/v1/tools/requests/{request_id}/approve",
+            headers={"X-TULELA-APPROVAL-KEY": "audit-test-secret"},
+        )
+        allowed = client.post(
+            "/api/v1/tools/execute",
+            json={"tool_name": "memory.remember", "approval_request_id": request_id},
+        )
+        assert allowed.status_code == 200
+        events = client.get("/api/v1/audit").json()
+        assert [event["status"] for event in events] == ["success", "approval_pending"]
+        assert events[0]["actor"] == "local-api"
+        assert events[0]["argument_names"] == ["content"]
+        assert "do not store argument values" not in str(events)
+    finally:
+        get_settings.cache_clear()
 
 
 def test_audit_survives_store_reopen_and_limits_results(tmp_path) -> None:
