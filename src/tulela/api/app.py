@@ -5,6 +5,7 @@ from tulela import __version__
 from tulela.config import get_settings
 from tulela.core.memory import MemoryStore
 from tulela.core.orchestrator import AssistantOrchestrator, ModelUnavailableError
+from tulela.core.tool_registry import build_default_registry
 from tulela.schemas import (
     AssistantMessageRequest,
     AssistantMessageResponse,
@@ -12,6 +13,7 @@ from tulela.schemas import (
     HealthResponse,
     MemoryCreateRequest,
     MemoryResponse,
+    ToolCapabilityResponse,
 )
 
 
@@ -27,17 +29,34 @@ def create_app(
     )
     app.state.orchestrator = orchestrator or AssistantOrchestrator()
     app.state.memory_store = memory_store or MemoryStore(settings.memory_db_path)
+    app.state.tool_registry = build_default_registry()
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
     async def health() -> HealthResponse:
         return HealthResponse(status="ok", application=settings.app_name, version=__version__)
 
-    @app.get(f"{settings.api_prefix}/system/capabilities", response_model=CapabilityResponse, tags=["system"])
+    @app.get(
+        f"{settings.api_prefix}/system/capabilities",
+        response_model=CapabilityResponse,
+        tags=["system"],
+    )
     async def capabilities(request: Request) -> CapabilityResponse:
         return CapabilityResponse(
             local_memory=True,
             model_provider_configured=request.app.state.orchestrator._provider is not None,
         )
+
+    @app.get(
+        f"{settings.api_prefix}/tools",
+        response_model=list[ToolCapabilityResponse],
+        tags=["tools"],
+    )
+    async def list_tools(request: Request) -> list[ToolCapabilityResponse]:
+        """List declared capabilities; this endpoint never executes a tool."""
+        return [
+            ToolCapabilityResponse(**item)
+            for item in request.app.state.tool_registry.list_tools()
+        ]
 
     @app.post(f"{settings.api_prefix}/memory", response_model=MemoryResponse, tags=["memory"])
     async def create_memory(payload: MemoryCreateRequest, request: Request) -> MemoryResponse:
