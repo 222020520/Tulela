@@ -1,4 +1,5 @@
 """Provider-neutral interface for language model integrations."""
+
 from typing import Protocol
 
 
