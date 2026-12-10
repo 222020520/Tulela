@@ -40,7 +40,7 @@ class ToolCapabilityResponse(BaseModel):
 class ToolExecutionRequest(BaseModel):
     tool_name: str = Field(min_length=1, max_length=128)
     arguments: dict[str, Any] = Field(default_factory=dict)
-    approved: bool = False
+    approval_request_id: str | None = Field(default=None, min_length=16, max_length=128)
 
 
 class ToolExecutionResponse(BaseModel):
@@ -69,3 +69,21 @@ class MemoryResponse(BaseModel):
     content: str
     tags: list[str]
     created_at: str
+
+
+class ToolApprovalRequestCreate(BaseModel):
+    tool_name: str = Field(min_length=1, max_length=128)
+    arguments: dict[str, Any] = Field(default_factory=dict)
+
+
+class ToolApprovalRequestResponse(BaseModel):
+    id: str
+    tool_name: str
+    status: str
+    created_at: str
+    expires_at: str
+
+
+class ToolApprovalDecisionResponse(BaseModel):
+    id: str
+    status: str
