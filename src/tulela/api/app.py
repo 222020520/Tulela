@@ -1,8 +1,11 @@
 """FastAPI application factory and local-first TULELA endpoints."""
-from fastapi import FastAPI, HTTPException, Query, Request
+from hmac import compare_digest
+
+from fastapi import FastAPI, Header, HTTPException, Query, Request
 
 from tulela import __version__
 from tulela.config import get_settings
+from tulela.core.approvals import ApprovalRequestError, ApprovalStore
 from tulela.core.audit import AuditStore
 from tulela.core.memory import MemoryStore
 from tulela.core.orchestrator import AssistantOrchestrator, ModelUnavailableError
@@ -24,6 +27,9 @@ from tulela.schemas import (
     ToolCapabilityResponse,
     ToolExecutionRequest,
     ToolExecutionResponse,
+    ToolApprovalRequestCreate,
+    ToolApprovalRequestResponse,
+    ToolApprovalDecisionResponse,
 )
 
 
@@ -31,6 +37,7 @@ def create_app(
     orchestrator: AssistantOrchestrator | None = None,
     memory_store: MemoryStore | None = None,
     audit_store: AuditStore | None = None,
+    approval_store: ApprovalStore | None = None,
 ) -> FastAPI:
     settings = get_settings()
     app = FastAPI(
@@ -41,6 +48,7 @@ def create_app(
     app.state.orchestrator = orchestrator or AssistantOrchestrator()
     app.state.memory_store = memory_store or MemoryStore(settings.memory_db_path)
     app.state.audit_store = audit_store or AuditStore(settings.audit_db_path)
+    app.state.approval_store = approval_store or ApprovalStore(settings.approval_db_path)
     app.state.tool_registry = build_default_registry()
     app.state.tool_executor = ToolExecutor(
         app.state.tool_registry, app.state.memory_store, app.state.audit_store
@@ -75,6 +83,82 @@ def create_app(
         ]
 
     @app.post(
+        f"{settings.api_prefix}/tools/requests",
+        response_model=ToolApprovalRequestResponse,
+        tags=["tools"],
+    )
+    async def create_tool_approval(
+        payload: ToolApprovalRequestCreate, request: Request
+    ) -> ToolApprovalRequestResponse:
+        """Queue a sensitive tool call for an explicit local approval decision."""
+        definition = request.app.state.tool_registry.get(payload.tool_name)
+        if definition is None:
+            raise HTTPException(status_code=404, detail="Unknown tool.")
+        if not definition.enabled:
+            raise HTTPException(status_code=403, detail="Tool is disabled.")
+        if not definition.requires_approval:
+            raise HTTPException(
+                status_code=422, detail="This tool does not require an approval request."
+            )
+        item = request.app.state.approval_store.create(
+            payload.tool_name, payload.arguments
+        )
+        request.app.state.audit_store.record(
+            actor="local-api",
+            tool_name=payload.tool_name,
+            status="approval_pending",
+            argument_names=list(payload.arguments),
+            detail="Sensitive tool call queued for approval.",
+        )
+        return ToolApprovalRequestResponse(**item)
+
+    def verify_approval_key(supplied_key: str | None) -> None:
+        configured_key = settings.approval_key
+        if not configured_key:
+            raise HTTPException(
+                status_code=503,
+                detail="Approvals are disabled. Configure TULELA_APPROVAL_KEY first.",
+            )
+        if supplied_key is None or not compare_digest(supplied_key, configured_key):
+            raise HTTPException(status_code=401, detail="Invalid approval credential.")
+
+    @app.post(
+        f"{settings.api_prefix}/tools/requests/{{request_id}}/approve",
+        response_model=ToolApprovalDecisionResponse,
+        tags=["tools"],
+    )
+    async def approve_tool_request(
+        request_id: str,
+        request: Request,
+        approval_key: str | None = Header(default=None, alias="X-TULELA-APPROVAL-KEY"),
+    ) -> ToolApprovalDecisionResponse:
+        """Approve a pending tool call using the separately configured local key."""
+        verify_approval_key(approval_key)
+        try:
+            result = request.app.state.approval_store.decide(request_id, approved=True)
+        except ApprovalRequestError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return ToolApprovalDecisionResponse(**result)
+
+    @app.post(
+        f"{settings.api_prefix}/tools/requests/{{request_id}}/reject",
+        response_model=ToolApprovalDecisionResponse,
+        tags=["tools"],
+    )
+    async def reject_tool_request(
+        request_id: str,
+        request: Request,
+        approval_key: str | None = Header(default=None, alias="X-TULELA-APPROVAL-KEY"),
+    ) -> ToolApprovalDecisionResponse:
+        """Reject a pending tool call using the separately configured local key."""
+        verify_approval_key(approval_key)
+        try:
+            result = request.app.state.approval_store.decide(request_id, approved=False)
+        except ApprovalRequestError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return ToolApprovalDecisionResponse(**result)
+
+    @app.post(
         f"{settings.api_prefix}/tools/execute",
         response_model=ToolExecutionResponse,
         tags=["tools"],
@@ -82,12 +166,28 @@ def create_app(
     async def execute_tool(
         payload: ToolExecutionRequest, request: Request
     ) -> ToolExecutionResponse:
-        """Execute one allowlisted tool with per-call approval where required."""
+        """Execute allowlisted tools; sensitive tools need a consumed approval request."""
+        definition = request.app.state.tool_registry.get(payload.tool_name)
+        if definition is None:
+            raise HTTPException(status_code=404, detail=f"Unknown tool: {payload.tool_name}")
+        arguments = payload.arguments
+        approval_granted = False
+        if definition.requires_approval:
+            if not payload.approval_request_id:
+                raise HTTPException(
+                    status_code=428,
+                    detail="Create and approve a tool request before execution.",
+                )
+            try:
+                arguments = request.app.state.approval_store.consume(
+                    payload.approval_request_id, payload.tool_name
+                )
+            except ApprovalRequestError as exc:
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            approval_granted = True
         try:
             result = request.app.state.tool_executor.execute(
-                payload.tool_name,
-                payload.arguments,
-                approved=payload.approved,
+                payload.tool_name, arguments, approval_granted=approval_granted
             )
         except ToolNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
