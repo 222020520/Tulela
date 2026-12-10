@@ -1,6 +1,7 @@
 """Provider-neutral interface for language model integrations."""
 from typing import Protocol
 
+
 class ModelProvider(Protocol):
     @property
     def name(self) -> str:
