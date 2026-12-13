@@ -26,7 +26,6 @@ def is_loopback_address(host: str) -> bool:
         return False
 
 
-
 def remote_request_is_allowed(method: str, path: str, api_prefix: str) -> bool:
     """Restrict LAN clients to the pairing and device-self-check surface."""
     return (

@@ -3,6 +3,7 @@
 The registry declares which built-in tools are available. Execution is handled
 separately by ToolExecutor; this catalogue never enables arbitrary code execution.
 """
+
 from dataclasses import asdict, dataclass
 
 

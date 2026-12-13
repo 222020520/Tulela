@@ -42,9 +42,7 @@ class SessionStore:
     def _token_hash(token: str) -> str:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
-    def create_session(
-        self, user_id: str, *, ttl_seconds: int = 43_200
-    ) -> dict[str, Any]:
+    def create_session(self, user_id: str, *, ttl_seconds: int = 43_200) -> dict[str, Any]:
         """Create a session and return its bearer token exactly once."""
         if not user_id:
             raise ValueError("A user ID is required.")

@@ -9,9 +9,7 @@ class FakeProvider:
 
 
 async def test_orchestrator_uses_provider_and_keeps_conversation_id() -> None:
-    result = await AssistantOrchestrator(FakeProvider()).handle_message(
-        "Hello", "conversation-123"
-    )
+    result = await AssistantOrchestrator(FakeProvider()).handle_message("Hello", "conversation-123")
     assert result["conversation_id"] == "conversation-123"
     assert result["response"] == "Test response: Hello"
     assert result["provider"] == "test-provider"
