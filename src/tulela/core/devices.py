@@ -67,9 +67,7 @@ class DeviceStore:
     def _hash(value: str) -> str:
         return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
-    def create_pairing_code(
-        self, user_id: str, *, ttl_seconds: int = 300
-    ) -> dict[str, str]:
+    def create_pairing_code(self, user_id: str, *, ttl_seconds: int = 300) -> dict[str, str]:
         """Create a one-use code that expires within 15 minutes."""
         if not user_id:
             raise ValueError("A host user ID is required.")
@@ -217,9 +215,8 @@ class DeviceStore:
                 """,
                 (request_id,),
             ).fetchone()
-            if (
-                row is None
-                or not secrets.compare_digest(row["poll_secret_hash"], self._hash(poll_secret))
+            if row is None or not secrets.compare_digest(
+                row["poll_secret_hash"], self._hash(poll_secret)
             ):
                 raise DevicePairingError("Pairing request credentials are invalid.")
             if row["status"] == "pending":

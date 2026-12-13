@@ -1,4 +1,5 @@
 """API request and response contracts."""
+
 from typing import Any
 
 from pydantic import BaseModel, Field

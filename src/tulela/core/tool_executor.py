@@ -44,10 +44,18 @@ class ToolExecutor:
         argument_names = list(args) if isinstance(args, dict) else []
         try:
             result = self._dispatch(name, args, approval_granted=approval_granted)
-        except (ToolNotFoundError, ToolDisabledError, ApprovalRequiredError, ValueError, TypeError) as exc:
-            status = "denied" if isinstance(
-                exc, (ToolDisabledError, ApprovalRequiredError, ToolNotFoundError)
-            ) else "invalid"
+        except (
+            ToolNotFoundError,
+            ToolDisabledError,
+            ApprovalRequiredError,
+            ValueError,
+            TypeError,
+        ) as exc:
+            status = (
+                "denied"
+                if isinstance(exc, (ToolDisabledError, ApprovalRequiredError, ToolNotFoundError))
+                else "invalid"
+            )
             self.audit_store.record(
                 actor=actor,
                 tool_name=name,
@@ -74,9 +82,7 @@ class ToolExecutor:
         )
         return result
 
-    def _dispatch(
-        self, name: str, args: Any, *, approval_granted: bool
-    ) -> dict[str, Any]:
+    def _dispatch(self, name: str, args: Any, *, approval_granted: bool) -> dict[str, Any]:
         definition = self.registry.get(name)
         if definition is None:
             raise ToolNotFoundError(f"Unknown tool: {name}")

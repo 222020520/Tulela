@@ -50,9 +50,7 @@ def test_assistant_endpoint_without_provider_returns_503() -> None:
 
 
 def test_capabilities_report_local_first_defaults(tmp_path) -> None:
-    client = authenticated_client(
-        create_app(memory_store=MemoryStore(tmp_path / "api.sqlite3"))
-    )
+    client = authenticated_client(create_app(memory_store=MemoryStore(tmp_path / "api.sqlite3")))
     response = client.get("/api/v1/system/capabilities")
     assert response.status_code == 200
     assert response.json()["local_memory"] is True
@@ -61,9 +59,7 @@ def test_capabilities_report_local_first_defaults(tmp_path) -> None:
 
 
 def test_memory_api_create_and_search(tmp_path) -> None:
-    client = TestClient(
-        create_app(memory_store=MemoryStore(tmp_path / "api.sqlite3"))
-    )
+    client = authenticated_client(create_app(memory_store=MemoryStore(tmp_path / "api.sqlite3")))
     created = client.post(
         "/api/v1/memory",
         json={"content": "TULELA runs locally", "tags": ["local"]},
@@ -229,7 +225,6 @@ def test_audit_survives_store_reopen_and_limits_results(tmp_path) -> None:
     assert reopened.list_events(1)[0]["tool_name"] == "system.health"
 
 
-
 def test_login_me_and_logout_flow(tmp_path) -> None:
     from tulela.core.sessions import SessionStore
     from tulela.core.users import UserStore
@@ -268,7 +263,6 @@ def test_login_me_and_logout_flow(tmp_path) -> None:
     assert logged_out.status_code == 200
     assert logged_out.json()["logged_out"] is True
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
-
 
 
 def test_device_pairing_api_requires_host_login_and_explicit_approval(tmp_path) -> None:

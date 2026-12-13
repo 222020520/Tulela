@@ -158,7 +158,6 @@ def create_app(
         request.app.state.session_store.revoke_session(token)
         return {"logged_out": True}
 
-
     @app.post(
         f"{settings.api_prefix}/devices/pairing-codes",
         response_model=DevicePairingCodeResponse,
@@ -225,9 +224,7 @@ def create_app(
     ) -> DevicePairingRedeemResponse:
         """Issue the device bearer token once, after host approval."""
         try:
-            item = request.app.state.device_store.redeem_pairing(
-                request_id, payload.poll_secret
-            )
+            item = request.app.state.device_store.redeem_pairing(request_id, payload.poll_secret)
         except DevicePairingError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         return DevicePairingRedeemResponse(**item)
@@ -309,8 +306,7 @@ def create_app(
     ) -> list[ToolCapabilityResponse]:
         """List explicitly allowlisted capabilities."""
         return [
-            ToolCapabilityResponse(**item)
-            for item in request.app.state.tool_registry.list_tools()
+            ToolCapabilityResponse(**item) for item in request.app.state.tool_registry.list_tools()
         ]
 
     @app.post(
@@ -333,9 +329,7 @@ def create_app(
             raise HTTPException(
                 status_code=422, detail="This tool does not require an approval request."
             )
-        item = request.app.state.approval_store.create(
-            payload.tool_name, payload.arguments
-        )
+        item = request.app.state.approval_store.create(payload.tool_name, payload.arguments)
         request.app.state.audit_store.record(
             actor="local-api",
             tool_name=payload.tool_name,
