@@ -338,3 +338,25 @@ def test_device_pairing_api_requires_host_login_and_explicit_approval(tmp_path) 
     revoked = client.delete(f"/api/v1/devices/{device_id}", headers=host_headers)
     assert revoked.status_code == 200
     assert client.get("/api/v1/devices/me", headers=device_headers).status_code == 401
+
+
+def test_sensitive_routes_require_authenticated_user_session() -> None:
+    client = TestClient(create_app())
+    payload = {"tool_name": "memory.remember", "arguments": {"content": "private"}}
+
+    protected_requests = [
+        ("GET", "/api/v1/system/capabilities", None),
+        ("GET", "/api/v1/tools", None),
+        ("POST", "/api/v1/tools/requests", payload),
+        ("POST", "/api/v1/tools/execute", payload),
+        ("GET", "/api/v1/audit", None),
+        ("POST", "/api/v1/memory", {"content": "private"}),
+        ("GET", "/api/v1/memory", None),
+        ("POST", "/api/v1/assistant/message", {"message": "Hello"}),
+        ("POST", "/api/v1/tools/requests/0000000000000000/approve", None),
+        ("POST", "/api/v1/tools/requests/0000000000000000/reject", None),
+    ]
+
+    for method, path, body in protected_requests:
+        response = client.request(method, path, json=body)
+        assert response.status_code == 401, f"{method} {path} was not protected"
