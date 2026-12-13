@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
 
 from tulela.api.app import create_app
@@ -15,6 +17,17 @@ class FakeProvider:
         return f"Received: {prompt}"
 
 
+def authenticated_client(app) -> TestClient:
+    """Create an isolated authenticated client for protected API tests."""
+    user = app.state.user_store.create_user(
+        f"test-{uuid4().hex[:12]}", "a-long-test-password-for-auth"
+    )
+    session = app.state.session_store.create_session(user["id"])
+    client = TestClient(app)
+    client.headers.update({"Authorization": f"Bearer {session['token']}"})
+    return client
+
+
 def test_health_endpoint() -> None:
     response = TestClient(create_app()).get("/health")
     assert response.status_code == 200
@@ -22,7 +35,7 @@ def test_health_endpoint() -> None:
 
 
 def test_assistant_endpoint_with_provider() -> None:
-    client = TestClient(create_app(AssistantOrchestrator(FakeProvider())))
+    client = authenticated_client(create_app(AssistantOrchestrator(FakeProvider())))
     response = client.post("/api/v1/assistant/message", json={"message": "Hello TULELA"})
     assert response.status_code == 200
     assert response.json()["response"] == "Received: Hello TULELA"
@@ -30,14 +43,14 @@ def test_assistant_endpoint_with_provider() -> None:
 
 
 def test_assistant_endpoint_without_provider_returns_503() -> None:
-    response = TestClient(create_app()).post(
+    response = authenticated_client(create_app()).post(
         "/api/v1/assistant/message", json={"message": "Hello"}
     )
     assert response.status_code == 503
 
 
 def test_capabilities_report_local_first_defaults(tmp_path) -> None:
-    client = TestClient(
+    client = authenticated_client(
         create_app(memory_store=MemoryStore(tmp_path / "api.sqlite3"))
     )
     response = client.get("/api/v1/system/capabilities")
@@ -62,7 +75,7 @@ def test_memory_api_create_and_search(tmp_path) -> None:
 
 
 def test_tools_endpoint_lists_enabled_allowlisted_capabilities() -> None:
-    response = TestClient(create_app()).get("/api/v1/tools")
+    response = authenticated_client(create_app()).get("/api/v1/tools")
     assert response.status_code == 200
     tools = {item["name"]: item for item in response.json()}
     assert {"memory.search", "memory.remember", "system.health"} <= tools.keys()
@@ -71,7 +84,7 @@ def test_tools_endpoint_lists_enabled_allowlisted_capabilities() -> None:
 
 
 def test_memory_search_tool_executes_without_approval(tmp_path) -> None:
-    client = TestClient(
+    client = authenticated_client(
         create_app(
             memory_store=MemoryStore(tmp_path / "api.sqlite3"),
             audit_store=AuditStore(tmp_path / "audit.sqlite3"),
@@ -92,7 +105,7 @@ def test_memory_write_tool_requires_credentialed_one_time_approval(tmp_path, mon
 
     get_settings.cache_clear()
     try:
-        client = TestClient(
+        client = authenticated_client(
             create_app(
                 memory_store=MemoryStore(tmp_path / "api.sqlite3"),
                 audit_store=AuditStore(tmp_path / "audit.sqlite3"),
@@ -136,7 +149,7 @@ def test_memory_write_tool_requires_credentialed_one_time_approval(tmp_path, mon
 
 
 def test_tool_execution_rejects_unknown_tool_and_arguments() -> None:
-    client = TestClient(create_app())
+    client = authenticated_client(create_app())
     unknown = client.post("/api/v1/tools/execute", json={"tool_name": "shell.run"})
     assert unknown.status_code == 404
     invalid = client.post(
@@ -171,7 +184,7 @@ def test_audit_records_tool_approval_request_and_execution(tmp_path, monkeypatch
     get_settings.cache_clear()
     try:
         audit = AuditStore(tmp_path / "audit.sqlite3")
-        client = TestClient(
+        client = authenticated_client(
             create_app(
                 memory_store=MemoryStore(tmp_path / "memory.sqlite3"),
                 audit_store=audit,
