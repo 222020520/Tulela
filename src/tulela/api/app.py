@@ -2,7 +2,7 @@
 
 from hmac import compare_digest
 
-from fastapi import FastAPI, Header, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 
 from tulela import __version__
@@ -125,6 +125,14 @@ def create_app(
         if user is None or not user["enabled"]:
             raise HTTPException(status_code=401, detail="Session account is unavailable.")
         return session, user
+
+    def authenticated_user(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ) -> dict:
+        """Require a valid, enabled local user session for protected API routes."""
+        _, user = require_session(request, authorization)
+        return user
 
     @app.get(
         f"{settings.api_prefix}/auth/me",
@@ -282,7 +290,9 @@ def create_app(
         response_model=CapabilityResponse,
         tags=["system"],
     )
-    async def capabilities(request: Request) -> CapabilityResponse:
+    async def capabilities(
+        request: Request, _user: dict = Depends(authenticated_user)
+    ) -> CapabilityResponse:
         return CapabilityResponse(
             local_memory=True,
             model_provider_configured=request.app.state.orchestrator._provider is not None,
@@ -294,7 +304,9 @@ def create_app(
         response_model=list[ToolCapabilityResponse],
         tags=["tools"],
     )
-    async def list_tools(request: Request) -> list[ToolCapabilityResponse]:
+    async def list_tools(
+        request: Request, _user: dict = Depends(authenticated_user)
+    ) -> list[ToolCapabilityResponse]:
         """List explicitly allowlisted capabilities."""
         return [
             ToolCapabilityResponse(**item)
@@ -307,7 +319,9 @@ def create_app(
         tags=["tools"],
     )
     async def create_tool_approval(
-        payload: ToolApprovalRequestCreate, request: Request
+        payload: ToolApprovalRequestCreate,
+        request: Request,
+        _user: dict = Depends(authenticated_user),
     ) -> ToolApprovalRequestResponse:
         """Queue a sensitive tool call for an explicit local approval decision."""
         definition = request.app.state.tool_registry.get(payload.tool_name)
@@ -350,6 +364,7 @@ def create_app(
         request_id: str,
         request: Request,
         approval_key: str | None = Header(default=None, alias="X-TULELA-APPROVAL-KEY"),
+        _user: dict = Depends(authenticated_user),
     ) -> ToolApprovalDecisionResponse:
         """Approve a pending tool call using the separately configured local key."""
         verify_approval_key(approval_key)
@@ -368,6 +383,7 @@ def create_app(
         request_id: str,
         request: Request,
         approval_key: str | None = Header(default=None, alias="X-TULELA-APPROVAL-KEY"),
+        _user: dict = Depends(authenticated_user),
     ) -> ToolApprovalDecisionResponse:
         """Reject a pending tool call using the separately configured local key."""
         verify_approval_key(approval_key)
@@ -383,7 +399,9 @@ def create_app(
         tags=["tools"],
     )
     async def execute_tool(
-        payload: ToolExecutionRequest, request: Request
+        payload: ToolExecutionRequest,
+        request: Request,
+        _user: dict = Depends(authenticated_user),
     ) -> ToolExecutionResponse:
         """Execute allowlisted tools; sensitive tools need a consumed approval request."""
         definition = request.app.state.tool_registry.get(payload.tool_name)
@@ -426,13 +444,18 @@ def create_app(
     async def list_audit_events(
         request: Request,
         limit: int = Query(default=50, ge=1, le=200),
+        _user: dict = Depends(authenticated_user),
     ) -> list[AuditEventResponse]:
         """Return recent tool activity without exposing argument values."""
         events = request.app.state.audit_store.list_events(limit)
         return [AuditEventResponse(**event) for event in events]
 
     @app.post(f"{settings.api_prefix}/memory", response_model=MemoryResponse, tags=["memory"])
-    async def create_memory(payload: MemoryCreateRequest, request: Request) -> MemoryResponse:
+    async def create_memory(
+        payload: MemoryCreateRequest,
+        request: Request,
+        _user: dict = Depends(authenticated_user),
+    ) -> MemoryResponse:
         try:
             item = request.app.state.memory_store.remember(payload.content, payload.tags)
             return MemoryResponse(**item)
@@ -444,6 +467,7 @@ def create_app(
         request: Request,
         q: str | None = Query(default=None, max_length=500),
         limit: int = Query(default=50, ge=1, le=200),
+        _user: dict = Depends(authenticated_user),
     ) -> list[MemoryResponse]:
         store = request.app.state.memory_store
         items = store.search(q, limit) if q else store.list_memories(limit)
@@ -455,7 +479,9 @@ def create_app(
         tags=["assistant"],
     )
     async def send_message(
-        payload: AssistantMessageRequest, request: Request
+        payload: AssistantMessageRequest,
+        request: Request,
+        _user: dict = Depends(authenticated_user),
     ) -> AssistantMessageResponse:
         try:
             result = await request.app.state.orchestrator.handle_message(
